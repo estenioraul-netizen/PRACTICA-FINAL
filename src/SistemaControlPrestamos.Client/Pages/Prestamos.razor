@@ -1,0 +1,27 @@
+@page "/prestamos"
+@inject BibliotecaApiService Api
+<PageTitle>Préstamos | Biblioteca Escolar</PageTitle>
+<div class="page-heading"><div><p class="eyebrow">CIRCULACIÓN</p><h1>Préstamos y devoluciones</h1><p class="muted">Registra los préstamos, controla sus fechas y procesa las devoluciones.</p></div></div>
+@if(!string.IsNullOrWhiteSpace(mensaje)){<div class="alert @(esError?"error":"success")">@mensaje</div>}
+<div class="content-card form-card loan-form"><h2>Registrar nuevo préstamo</h2>
+    @if(estudiantes.Count==0 || libros.Count==0){<p class="muted">Primero debes registrar al menos un estudiante y un libro disponible.</p>}
+    else { <EditForm Model="formulario" OnValidSubmit="Guardar"><DataAnnotationsValidator/><div class="form-grid">
+        <div class="form-field"><label>Estudiante</label><InputSelect @bind-Value="formulario.EstudianteId"><option value="0">Selecciona un estudiante</option>@foreach(var e in estudiantes){<option value="@e.Id">@e.NombreCompleto — @e.Matricula</option>}</InputSelect></div>
+        <div class="form-field"><label>Libro disponible</label><InputSelect @bind-Value="formulario.LibroId"><option value="0">Selecciona un libro</option>@foreach(var l in libros.Where(x=>x.EjemplaresDisponibles>0)){<option value="@l.Id">@l.Titulo (@l.EjemplaresDisponibles disponibles)</option>}</InputSelect></div>
+        <div class="form-field"><label>Días del préstamo</label><InputNumber @bind-Value="formulario.DiasPrestamo" /></div>
+    </div><button class="button primary" type="submit" disabled="@guardando">@(guardando?"Registrando...":"Crear préstamo")</button></EditForm> }
+</div>
+<section class="content-card table-card loans-list"><div class="card-heading"><div><h2>Historial de préstamos</h2><p class="muted">@prestamos.Count registro(s)</p></div><button class="button secondary small" @onclick="Cargar">Actualizar</button></div>
+    @if(cargando){<p>Cargando...</p>}else if(prestamos.Count==0){<div class="empty-state">⇄<p>Todavía no hay préstamos registrados.</p></div>}else{
+    <div class="table-wrap"><table><thead><tr><th>Estudiante / Libro</th><th>Préstamo</th><th>Fecha límite</th><th>Estado</th><th>Mora</th><th>Acción</th></tr></thead><tbody>
+    @foreach(var p in prestamos){<tr><td><strong>@p.Estudiante</strong><small>@p.Libro</small></td><td>@p.FechaPrestamo.ToString("dd/MM/yyyy")</td><td>@p.FechaVencimiento.ToString("dd/MM/yyyy")</td><td><span class="pill @(p.Estado=="Activo"?"pending":"available")">@p.Estado</span>@if(p.Estado=="Activo" && p.DiasRetraso>0){<small class="danger-text">@p.DiasRetraso día(s) vencido</small>}</td><td>RD$ @p.Mora.ToString("N2")</td><td>@if(p.Estado=="Activo"){<button class="button small primary" @onclick="()=>Devolver(p.Id)">Registrar devolución</button>}else{<span class="muted">Completado</span>}</td></tr>}
+    </tbody></table></div>}
+</section>
+@code {
+    private List<PrestamoDto> prestamos=new(); private List<LibroDto> libros=new(); private List<EstudianteDto> estudiantes=new(); private RegistrarPrestamoRequest formulario=new(); private bool cargando=true,guardando,esError; private string mensaje=string.Empty;
+    protected override async Task OnInitializedAsync()=>await Cargar();
+    private async Task Cargar(){cargando=true;try{prestamos=await Api.ObtenerPrestamosAsync();libros=await Api.ObtenerLibrosAsync();estudiantes=await Api.ObtenerEstudiantesAsync();}catch(Exception ex){MostrarError(ex.Message);}finally{cargando=false;}}
+    private async Task Guardar(){guardando=true;try{await Api.CrearPrestamoAsync(formulario);mensaje="Préstamo registrado. El ejemplar fue descontado de la disponibilidad.";esError=false;formulario=new();await Cargar();}catch(Exception ex){MostrarError(ex.Message);}finally{guardando=false;}}
+    private async Task Devolver(int id){try{var resultado=await Api.RegistrarDevolucionAsync(id);mensaje=$"Devolución registrada. Mora calculada: RD$ {resultado.Mora:N2}.";esError=false;await Cargar();}catch(Exception ex){MostrarError(ex.Message);}}
+    private void MostrarError(string texto){mensaje=texto;esError=true;}
+}

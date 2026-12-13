@@ -1,0 +1,51 @@
+@page "/libros"
+@inject BibliotecaApiService Api
+<PageTitle>Libros | Biblioteca Escolar</PageTitle>
+<div class="page-heading"><div><p class="eyebrow">CATÁLOGO</p><h1>Gestión de libros</h1><p class="muted">Registra y administra los libros disponibles en la biblioteca.</p></div></div>
+@if (!string.IsNullOrWhiteSpace(mensaje)) { <div class="alert @(esError ? "error" : "success")">@mensaje</div> }
+<div class="two-column">
+    <section class="content-card form-card">
+        <h2>@(idEdicion.HasValue ? "Editar libro" : "Registrar libro")</h2>
+        <EditForm Model="formulario" OnValidSubmit="Guardar">
+            <DataAnnotationsValidator />
+            <div class="form-field"><label>Título</label><InputText @bind-Value="formulario.Titulo" placeholder="Ej. Don Quijote de la Mancha" /></div>
+            <div class="form-field"><label>Autor</label><InputText @bind-Value="formulario.Autor" placeholder="Nombre del autor" /></div>
+            <div class="form-field"><label>ISBN</label><InputText @bind-Value="formulario.ISBN" placeholder="Código ISBN" /></div>
+            <div class="form-field"><label>Categoría</label><InputText @bind-Value="formulario.Categoria" placeholder="Ej. Literatura" /></div>
+            <div class="form-field"><label>Cantidad de ejemplares</label><InputNumber @bind-Value="formulario.EjemplaresTotales" /></div>
+            <ValidationSummary />
+            <div class="form-actions"><button class="button primary" type="submit" disabled="@guardando">@(guardando ? "Guardando..." : idEdicion.HasValue ? "Guardar cambios" : "Registrar libro")</button>@if (idEdicion.HasValue) { <button class="button secondary" type="button" @onclick="Limpiar">Cancelar</button> }</div>
+        </EditForm>
+    </section>
+    <section class="content-card table-card">
+        <div class="card-heading"><div><h2>Libros registrados</h2><p class="muted">@libros.Count libro(s) en el catálogo</p></div><button class="button secondary small" @onclick="Cargar">Actualizar</button></div>
+        @if (cargando) { <p>Cargando...</p> }
+        else if (libros.Count == 0) { <div class="empty-state">📖<p>Aún no hay libros registrados.</p></div> }
+        else {
+            <div class="table-wrap"><table><thead><tr><th>Libro</th><th>Disponibles</th><th>Total</th><th>Acciones</th></tr></thead><tbody>
+            @foreach (var libro in libros) { <tr><td><strong>@libro.Titulo</strong><small>@libro.Autor · @libro.Categoria</small></td><td><span class="pill @(libro.EjemplaresDisponibles > 0 ? "available" : "unavailable")">@libro.EjemplaresDisponibles</span></td><td>@libro.EjemplaresTotales</td><td class="actions"><button class="text-button" @onclick="() => Editar(libro)">Editar</button><button class="text-button danger-text" @onclick="() => Eliminar(libro.Id)">Eliminar</button></td></tr> }
+            </tbody></table></div>
+        }
+    </section>
+</div>
+@code {
+    private List<LibroDto> libros = new();
+    private RegistrarLibroRequest formulario = new();
+    private int? idEdicion;
+    private bool guardando, cargando = true, esError;
+    private string mensaje = string.Empty;
+    protected override async Task OnInitializedAsync() => await Cargar();
+    private async Task Cargar() { cargando = true; try { libros = await Api.ObtenerLibrosAsync(); } catch(Exception ex) { MostrarError(ex.Message); } finally { cargando = false; } }
+    private async Task Guardar() {
+        guardando = true; mensaje = string.Empty;
+        try {
+            if (idEdicion.HasValue) await Api.ActualizarLibroAsync(idEdicion.Value, new ActualizarLibroRequest { Titulo=formulario.Titulo, Autor=formulario.Autor, ISBN=formulario.ISBN, Categoria=formulario.Categoria, EjemplaresTotales=formulario.EjemplaresTotales });
+            else await Api.CrearLibroAsync(formulario);
+            mensaje = "Libro guardado correctamente."; esError = false; Limpiar(); await Cargar();
+        } catch(Exception ex) { MostrarError(ex.Message); } finally { guardando = false; }
+    }
+    private void Editar(LibroDto libro) { idEdicion=libro.Id; formulario=new() { Titulo=libro.Titulo, Autor=libro.Autor, ISBN=libro.ISBN, Categoria=libro.Categoria, EjemplaresTotales=libro.EjemplaresTotales }; mensaje=string.Empty; }
+    private async Task Eliminar(int id) { try { await Api.EliminarLibroAsync(id); mensaje="Libro eliminado."; esError=false; await Cargar(); } catch(Exception ex) { MostrarError(ex.Message); } }
+    private void Limpiar() { formulario=new(); idEdicion=null; }
+    private void MostrarError(string texto) { mensaje=texto; esError=true; }
+}

@@ -1,0 +1,29 @@
+@page "/"
+@inject BibliotecaApiService Api
+<PageTitle>Resumen | Biblioteca Escolar</PageTitle>
+<div class="page-heading"><div><p class="eyebrow">INICIO</p><h1>Resumen general</h1><p class="muted">Bienvenido al Sistema de Control de Préstamos de Libros Escolares.</p></div></div>
+@if (!string.IsNullOrWhiteSpace(error)) { <div class="alert error">@error</div> }
+@if (cargando) { <p>Cargando información...</p> }
+else
+{
+    <div class="stats-grid">
+        <div class="stat-card"><span class="stat-icon blue">▤</span><div><span class="stat-label">Libros registrados</span><strong>@libros.Count</strong></div></div>
+        <div class="stat-card"><span class="stat-icon purple">♙</span><div><span class="stat-label">Estudiantes</span><strong>@estudiantes.Count</strong></div></div>
+        <div class="stat-card"><span class="stat-icon orange">⇄</span><div><span class="stat-label">Préstamos activos</span><strong>@prestamos.Count(p => p.Estado == "Activo")</strong></div></div>
+        <div class="stat-card"><span class="stat-icon green">✓</span><div><span class="stat-label">Ejemplares disponibles</span><strong>@libros.Sum(l => l.EjemplaresDisponibles)</strong></div></div>
+    </div>
+    <div class="content-card welcome-card"><div><p class="eyebrow">GESTIÓN ESCOLAR</p><h2>Administra tu biblioteca desde un solo lugar</h2><p class="muted">Registra libros y estudiantes, crea préstamos y controla las devoluciones y las moras.</p><div class="quick-links"><a href="libros" class="button primary">Administrar libros</a><a href="prestamos" class="button secondary">Ver préstamos</a></div></div><div class="book-illustration">📚</div></div>
+}
+@code {
+    private List<LibroDto> libros = new();
+    private List<EstudianteDto> estudiantes = new();
+    private List<PrestamoDto> prestamos = new();
+    private bool cargando = true;
+    private string error = string.Empty;
+    protected override async Task OnInitializedAsync()
+    {
+        try { libros = await Api.ObtenerLibrosAsync(); estudiantes = await Api.ObtenerEstudiantesAsync(); prestamos = await Api.ObtenerPrestamosAsync(); }
+        catch (Exception ex) { error = ex.Message; }
+        finally { cargando = false; }
+    }
+}
